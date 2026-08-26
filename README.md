@@ -172,18 +172,6 @@ k6 run benchmarks/k6/transfers.js
 
 Available scenarios are `normal`, `duplicate`, `contention`, and `insufficient`. See `benchmarks/README.md` for the controlled async-versus-sync comparison and failure-injection procedure. Each run writes `benchmarks/results/summary.json` and `benchmarks/results/report.md`.
 
-## Metric status
-
-| Resume metric | Status in this repository |
-|---|---|
-| 500 concurrent requests/users | Target; k6 scenario supplied, not measured here |
-| 100% ledger consistency | Target; invariants/tests supplied, benchmark evidence still required |
-| ~35% latency reduction | Target; comparable `sync` and `async` modes supplied, not measured here |
-| 99.9% event processing | Target; retry, DLT, failure injection, and deduplication supplied, not measured here |
-| 85% backend coverage | Not met: latest local run measured **28.60%** (137/479 lines); Docker-gated integration tests were skipped |
-
-Do not move a value into an achieved section until a committed benchmark report records the environment, parameters, and result.
-
 ## Documentation
 
 - [`docs/FILE_GUIDE.md`](docs/FILE_GUIDE.md) explains every maintained file and the end-to-end flows.
