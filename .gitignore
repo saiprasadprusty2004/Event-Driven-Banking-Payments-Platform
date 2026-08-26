@@ -1,0 +1,15 @@
+.env
+.idea/
+.vscode/
+*.iml
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+benchmarks/results/*.json
+benchmarks/results/*.md
+!benchmarks/results/.gitkeep

@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+MVNW_DIST="${HOME}/.m2/wrapper/dists/apache-maven-3.9.11-bin/apache-maven-3.9.11"
+if [ ! -x "$MVNW_DIST/bin/mvn" ]; then
+  mkdir -p "$(dirname "$MVNW_DIST")"
+  ARCHIVE="${TMPDIR:-/tmp}/apache-maven-3.9.11-bin.tar.gz"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.tar.gz" -o "$ARCHIVE"
+  else
+    wget -q "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.tar.gz" -O "$ARCHIVE"
+  fi
+  tar -xzf "$ARCHIVE" -C "$(dirname "$MVNW_DIST")"
+fi
+exec "$MVNW_DIST/bin/mvn" "$@"
+

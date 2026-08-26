@@ -1,0 +1,11 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import type { Page, Transfer } from '../types'
+
+export default function History({refresh}:{refresh:number}){
+  const[data,setData]=useState<Page<Transfer>|null>(null);const[page,setPage]=useState(0);const[selected,setSelected]=useState<Transfer|null>(null)
+  useEffect(()=>{api.get<Page<Transfer>>(`/api/v1/transfers?page=${page}&size=10`).then(setData)},[refresh,page])
+  async function details(id:string){setSelected(await api.get<Transfer>(`/api/v1/transfers/${id}`))}
+  return <><section className="panel"><span className="eyebrow">LEDGER-BACKED</span><h2>Transaction history</h2><div className="table">{data?.content.map(t=><button type="button" className="table-row transaction-row" key={t.id} onClick={()=>details(t.id)}><span className={`status ${t.status.toLowerCase()}`}>{t.status}</span><div><strong>{t.reference||'Bank transfer'}</strong><small>{t.id} · {new Date(t.createdAt).toLocaleString()}</small>{t.rejectionReason&&<small className="danger">{t.rejectionReason}</small>}</div><b>₹{t.amount.toLocaleString('en-IN')}</b></button>)}</div><div className="pager"><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} of {Math.max(data?.totalPages||1,1)}</span><button disabled={!data||page+1>=data.totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div></section>
+    {selected&&<section className="panel"><span className="eyebrow">TRANSFER DETAIL</span><div className="panel-head"><h2>{selected.reference||'Bank transfer'}</h2><button className="text-button" onClick={()=>setSelected(null)}>Close</button></div><div className="detail-grid"><span>Status<strong>{selected.status}</strong></span><span>Amount<strong>₹{selected.amount.toLocaleString('en-IN')} {selected.currency}</strong></span><span>Transfer ID<strong>{selected.id}</strong></span><span>Source account<strong>{selected.sourceAccountId}</strong></span><span>Destination account<strong>{selected.destinationAccountId}</strong></span><span>Created<strong>{new Date(selected.createdAt).toLocaleString()}</strong></span></div>{selected.rejectionReason&&<p className="danger">{selected.rejectionReason}</p>}</section>}</>
+}
