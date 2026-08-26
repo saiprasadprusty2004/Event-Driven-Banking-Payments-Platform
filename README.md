@@ -187,7 +187,6 @@ Do not move a value into an achieved section until a committed benchmark report 
 ## Documentation
 
 - [`docs/FILE_GUIDE.md`](docs/FILE_GUIDE.md) explains every maintained file and the end-to-end flows.
-- [`docs/INTERVIEW_QA.md`](docs/INTERVIEW_QA.md) contains project-specific interview questions with defensible answers.
 - [`benchmarks/README.md`](benchmarks/README.md) explains load scenarios and honest result reporting.
 
 ## Scope
