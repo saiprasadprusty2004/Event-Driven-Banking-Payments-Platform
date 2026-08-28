@@ -1,0 +1,31 @@
+{
+  "name": "banking-platform-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.15.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env src/server.js",
+    "dev": "node --env-file-if-exists=../.env --watch src/server.js",
+    "migrate": "node --env-file-if-exists=../.env src/migrate.js",
+    "test": "node --test test/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js",
+    "test:infrastructure": "node --test test/infrastructure/*.test.js",
+    "test:coverage": "node --experimental-test-coverage --test --test-coverage-include=src/** test/*.test.js test/integration/*.test.js",
+    "check": "node scripts/check.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "kafkajs": "^2.2.4",
+    "lossless-json": "^4.1.0",
+    "pg": "^8.16.3",
+    "redis": "^5.8.2",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": { "supertest": "^7.1.4" }
+}

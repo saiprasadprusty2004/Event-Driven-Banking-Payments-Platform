@@ -46,14 +46,26 @@ services:
   backend:
     build: ./backend
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-banking}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-banking}
       POSTGRES_USER: ${POSTGRES_USER:-banking}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-banking}
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       JWT_SECRET: ${JWT_SECRET:-development-secret-must-be-at-least-32-characters}
       APP_CORS_ALLOWED_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      APP_DEMO_DATA: ${APP_DEMO_DATA:-true}
+      PROCESSING_MODE: ${PROCESSING_MODE:-async}
+      APP_PROFILE: ${APP_PROFILE:-default}
+      APP_FAILURE_INJECTION_EVERY_N: ${APP_FAILURE_INJECTION_EVERY_N:-0}
     ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/actuator/health/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -61,8 +73,8 @@ services:
   frontend:
     build: ./frontend
     ports: ["5173:80"]
-    depends_on: [backend]
+    depends_on:
+      backend: {condition: service_healthy}
 volumes:
   postgres-data:
   redis-data:
-

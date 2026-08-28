@@ -1,182 +1,175 @@
 # Event-Driven Banking & Payments Platform
 
-A portfolio-grade modular monolith for INR transfers, built with Java 17, Spring Boot 4.1, PostgreSQL, Kafka, Redis, React, TypeScript, Vite, Docker Compose, and JWT.
+An INR banking platform built with **Node.js, Express, PostgreSQL, Kafka, Redis, React, TypeScript, Vite, Docker Compose, and JWT**.
 
-The project demonstrates the parts of payment engineering that are easy to describe but harder to implement correctly: deterministic account locking, idempotent commands, atomic double-entry postings, synchronous fraud decisions, transactional outbox delivery, and idempotent Kafka consumers.
+The backend is a modular monolith. The React interface, PostgreSQL business schema, API routes, demo credentials, Kafka event envelope, and banking workflows are preserved from the original implementation.
 
-## What is implemented
+## Features
 
-- Customer registration, login, refresh-token rotation, logout, profile, and role-aware access.
-- A zero-balance INR savings account for every new customer.
-- Seeded customer, recipient, administrator, funded accounts, beneficiary, and transfer history for local demos.
+- Registration, login, access JWTs, rotating refresh cookies, logout, and role-aware access.
+- Zero-balance savings accounts for new customers and funded demo accounts.
 - Beneficiary creation, rename, soft deletion, and ownership checks.
-- Idempotent internal transfers with request-payload hashing and conflict detection.
-- Deterministic PostgreSQL pessimistic row locking plus JPA optimistic versions.
-- Atomic debit/credit balances and immutable double-entry ledger postings.
-- Typed fraud rules for maximum amount, rolling velocity, daily total, and beneficiary age.
-- Transactional transfer, ledger, fraud-decision, audit, and outbox writes.
-- Kafka outbox publishing, bounded retry/DLT handling, durable administrator replay, and consumer deduplication.
-- Redis rate limits with stricter failure behavior for authentication and transfers.
-- Customer and administrator React dashboards.
-- Unit, context, migration, concurrency, component, and browser workflow tests.
-- Repeatable k6 scenarios and machine-readable/Markdown result generation.
+- Internal INR transfers with idempotency keys and canonical request hashes.
+- Deterministic PostgreSQL account locks, version-checked updates, exact decimal arithmetic, and double-entry ledger postings.
+- Synchronous maximum-amount, rolling-velocity, UTC daily-total, and beneficiary-age fraud rules.
+- Transfer, balances, ledger, fraud decision, audit, and outbox committed in one transaction.
+- Kafka publication, bounded retries, dead-letter capture, administrator replay, and consumer deduplication.
+- Redis rate limits that fail closed for authentication and transfers.
+- Customer and administrator dashboards, OpenAPI/Swagger, readiness and liveness endpoints.
+- Node unit/API tests, real PostgreSQL migration/concurrency tests, React tests, browser tests, and k6 scenarios.
 
 ## Architecture
 
-The backend is one deployable application split into domain packages. PostgreSQL is the source of truth. Redis is used only for rate-limit counters. Kafka carries post-commit work.
+~~~text
+React / TypeScript / Vite
+          |
+          | access JWT + HttpOnly refresh cookie
+          v
+Express REST API
+          |
+          +-- PostgreSQL transaction:
+          |   idempotency -> fraud -> account updates -> ledger -> audit + outbox
+          |
+          +-- Outbox poller -> Kafka -> idempotent projector
+                                         |-- notification
+                                         +-- event audit
+Redis: request rate limits
+~~~
 
-```text
-React UI
-   │  access JWT + refresh cookie
-   ▼
-Spring REST controllers
-   │
-   ├─ synchronous: validation → fraud → account locks → transfer + ledger
-   │                                      │
-   │                                      └─ audit + outbox in same transaction
-   │
-   └─ asynchronous: outbox poller → Kafka → idempotent projector
-                                              ├─ notification
-                                              └─ event audit projection
-```
+PostgreSQL remains the source of truth. Kafka carries post-commit work. Fraud checks remain synchronous because they decide whether money can move. PROCESSING_MODE=sync performs equivalent projection inside the transfer transaction for benchmark comparison.
 
-Fraud evaluation stays synchronous because it decides whether money may move. Notification and event projection happen asynchronously in the normal profile. The `sync` processing mode performs equivalent projection work inline for benchmark comparison.
+## Quick start
 
-## Quick start with Docker Compose
+Install Docker Desktop with Compose, then run from the repository root:
 
-Prerequisite: Docker Desktop with Compose.
-
-```powershell
+~~~powershell
 Copy-Item .env.example .env
 docker compose up --build
-```
+~~~
 
-Open:
-
-- UI: `http://localhost:5173`
-- OpenAPI/Swagger UI: `http://localhost:8080/swagger-ui.html`
-- Readiness: `http://localhost:8080/actuator/health/readiness`
-
-Demo credentials:
+- UI: [localhost:5173](http://localhost:5173)
+- Swagger: [localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
+- Readiness: [localhost:8080/actuator/health/readiness](http://localhost:8080/actuator/health/readiness)
 
 | Role | Email | Password |
 |---|---|---|
-| Customer | `customer@bank.local` | `Customer@123` |
-| Administrator | `admin@bank.local` | `Admin@123` |
+| Customer | customer@bank.local | Customer@123 |
+| Recipient | recipient@bank.local | Customer@123 |
+| Administrator | admin@bank.local | Admin@123 |
 
-The recipient account uses `recipient@bank.local` / `Customer@123`. Seed data is inserted only when the user table is empty and `APP_DEMO_DATA` is enabled.
+Demo data is inserted only when the user table is empty and APP_DEMO_DATA=true. Initial balances after the demo transfer are INR 247,500 and INR 52,500.
 
-Stop the stack with `docker compose down`. Add `-v` only when you intentionally want to delete the persisted PostgreSQL and Redis volumes.
+Stop with **docker compose down**. Do not add **-v** unless you intend to delete the persisted database and Redis volumes.
 
 ## Local development
 
-Backend requirements: JDK 17. Maven does not need to be installed because the wrapper is included.
+Use **Node.js 24.15 or newer** for both applications. Java and Maven are no longer required.
 
-```powershell
+Start PostgreSQL, Kafka, and Redis:
+
+~~~powershell
+docker compose up -d postgres redis kafka
+~~~
+
+In one terminal:
+
+~~~powershell
 cd backend
-.\mvnw.cmd spring-boot:run
-```
+npm ci
+npm run dev
+~~~
 
-Frontend requirements: Node 24.15 or newer.
+In another:
 
-```powershell
+~~~powershell
 cd frontend
 npm ci --legacy-peer-deps
 npm run dev
-```
+~~~
 
-The Vite development server proxies `/api` to `http://localhost:8080`.
+Backend npm scripts load the repository-root .env file. Vite proxies /api to localhost:8080. Migrations run automatically before the API starts; **npm run migrate** runs them separately.
 
-## REST surface
+Configuration supports POSTGRES_HOST/PORT/DB/USER/PASSWORD, or DATABASE_URL. Existing DB_URL values with a jdbc:postgresql prefix are accepted. Other settings include REDIS_URL or REDIS_HOST/PORT, KAFKA_BOOTSTRAP_SERVERS, JWT_SECRET, APP_CORS_ALLOWED_ORIGIN, COOKIE_SECURE, APP_DEMO_DATA, and PROCESSING_MODE. See [the environment template](.env.example) and [config.js](backend/src/config.js).
 
-All routes are under `/api/v1`.
+## Upgrading an existing database
+
+Back up PostgreSQL, stop the old backend, and start the Node backend against the same database. Keep the PostgreSQL volume, Redis volume, JWT secret, Kafka topics, and consumer groups.
+
+The four original SQL migrations are unchanged in [backend/migrations](backend/migrations). The Node migration runner validates the existing Flyway versions, script names, success flags, and CRC32 checksums before recording them in node_schema_migrations. It applies missing migrations transactionally under an advisory lock. An unknown preexisting schema or checksum mismatch stops startup rather than silently recreating tables.
+
+Existing users, BCrypt hashes, refresh-token hashes, request hashes, balances, transfers, ledger entries, notifications, audits, outbox rows, and dead-letter records remain usable. HMAC JWT validation accepts the algorithms the previous backend could select. Run only one backend generation during cutover.
+
+## REST API
+
+All business routes remain under /api/v1.
 
 | Area | Routes |
 |---|---|
-| Authentication | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`; `GET /auth/me` |
-| Accounts | `GET /accounts` |
-| Beneficiaries | `GET/POST /beneficiaries`; `PUT/DELETE /beneficiaries/{id}` |
-| Transfers | `POST/GET /transfers`; `GET /transfers/{id}` |
-| Notifications | `GET /notifications`; `PATCH /notifications/{id}/read` |
-| Administration | fraud rules/decisions, audit events, outbox state/retry, and summary under `/admin/**` |
+| Authentication | POST /auth/register, /auth/login, /auth/refresh, /auth/logout; GET /auth/me |
+| Accounts | GET /accounts |
+| Beneficiaries | GET/POST /beneficiaries; PUT/DELETE /beneficiaries/{id} |
+| Transfers | POST/GET /transfers; GET /transfers/{id} |
+| Notifications | GET /notifications; PATCH /notifications/{id}/read |
+| Administration | fraud-rules, fraud-decisions, audit-events, outbox, dead-letters, retries, and summary under /admin |
 
-`POST /transfers` requires an `Idempotency-Key` header between 8 and 120 characters. Replaying the same key and payload returns the original transfer with `idempotentReplay: true`; reusing the key for a different payload returns HTTP 409.
+POST /transfers requires an Idempotency-Key of 8–120 characters. Same key and payload returns the original transfer with idempotentReplay=true; a changed payload returns 409. Money is computed in integer paise and persisted as NUMERIC(19,2). Lossless JSON parsing/serialization preserves the existing numeric response format.
 
-## Security model
+Empty mutation responses use HTTP 204, which the existing React API client supports. Swagger and /v3/api-docs retain their previous URLs. Health URLs remain compatible; they are Express routes rather than Spring Actuator.
 
-- BCrypt cost 12 password hashes.
-- Fifteen-minute signed access JWTs held in browser memory.
-- Random refresh tokens stored only as SHA-256 hashes in PostgreSQL.
-- Refresh tokens rotate on every refresh and are sent in `HttpOnly`, `SameSite=Strict` cookies.
-- Stateless Spring Security with `CUSTOMER` and `ADMIN` roles.
-- Narrow CORS origin, DTO validation, ownership checks, and sanitized RFC 9457-style problem responses.
-- Redis-backed limits for registration, login, beneficiary creation, and transfer submission.
+## Transfer and event guarantees
 
-Use a unique strong `JWT_SECRET`, HTTPS, `COOKIE_SECURE=true`, a real secret manager, and production-grade Kafka/PostgreSQL security outside local development.
+A checked-out pg connection owns each BEGIN/COMMIT/ROLLBACK transaction. Customer advisory locks serialize concurrent idempotency and fraud-history decisions. Both account rows are locked in UUID order with FOR UPDATE; updates also check and increment the existing version column.
 
-## Transfer guarantees
+Completed transfers write one debit and one credit. PostgreSQL triggers forbid ledger updates/deletes and check that inserted postings form exactly two balanced entries at commit. These checks do not constitute a complete external reconciliation system.
 
-Within one Spring transaction, the service:
+The outbox poller locks batches with SKIP LOCKED, waits for Kafka acknowledgment, and records attempts and publication status. After five failed publication attempts the row becomes FAILED and can be retried by an administrator.
 
-1. Resolves or rejects an existing idempotency record.
-2. Validates the active beneficiary and ownership.
-3. Sorts both account UUIDs and obtains `FOR UPDATE` row locks in that order.
-4. Evaluates typed fraud rules and records rejected attempts before any posting.
-5. Checks the balance while locks are held.
-6. Updates both balances and writes exactly one debit and one credit ledger entry.
-7. Writes the completed transfer, fraud decision, audit row, and outbox row.
-8. Commits everything together or rolls everything back.
+The consumer tries projection four times total, then awaits publication to the .DLT topic. A separate consumer persists dead letters for administrator replay. The original event ID survives replay. A unique processed-event claim, notification, and audit projection commit together, so repeated deliveries do not repeat their effects.
 
-The database unique constraint on `(user_id, idempotency_key)` resolves concurrent duplicates. A PostgreSQL-specific Flyway migration rejects ledger updates/deletes and defers a balanced-two-posting check until commit. Account balances also carry optimistic `@Version` fields as a stale-write safeguard.
+Kafka delivery is **at least once**, not a claim of exactly-once delivery across PostgreSQL and Kafka.
 
-The outbox gives atomicity between business state and the intent to publish, not magical exactly-once Kafka delivery. Delivery is at least once; a unique `(event_id, consumer_name)` processed-event record makes notification and audit effects effectively once.
+## Security
 
-## Tests
+BCrypt cost 12, 15-minute signed access tokens held in browser memory, random refresh tokens stored only as SHA-256 hashes, and HttpOnly/SameSite=Strict refresh cookies are retained. Refresh rotation locks the stored token so concurrent refreshes cannot reuse it. Current user roles and enabled state are reloaded from PostgreSQL.
 
-```powershell
+Express validates input and ownership, uses parameterized SQL, limits JSON body size, adds security headers, and returns sanitized problem responses. Redis counters and expiry are updated atomically with Lua. Registration/login/transfers fail closed if Redis is unavailable; beneficiary creation retains fail-open behavior.
+
+For deployment outside local demos, configure a strong JWT_SECRET, HTTPS, COOKIE_SECURE=true, restricted database/Kafka access, and managed secrets. Proxy trust is not enabled by default; configure it narrowly if introducing a trusted reverse proxy.
+
+## Verification
+
+~~~powershell
 cd backend
-.\mvnw.cmd test
-.\mvnw.cmd verify
+npm test
+npm run check
 
-cd ..\frontend
+# Use a dedicated test database. Tests create and remove unique test schemas.
+$env:TEST_DATABASE_URL='postgresql://banking:banking@localhost:5432/banking'
+npm run test:integration
+npm run test:coverage
+
+# Optional live Kafka/Redis verification (creates isolated test topics/keys):
+$env:TEST_KAFKA_BROKERS='localhost:9092'
+$env:TEST_REDIS_URL='redis://localhost:6379'
+npm run test:infrastructure
+
+cd ../frontend
 npm test
 npm run build
-```
 
-With Docker available, Testcontainers exercises PostgreSQL migrations and concurrent transfers against the real database. With the complete stack running and Playwright's Chromium installed:
-
-```powershell
-cd frontend
+# With the complete stack running:
 npx playwright install chromium
 npm run e2e
-```
+~~~
 
-JaCoCo always reports actual coverage at `backend/target/site/jacoco/index.html`. The optional gate is explicit:
+The migration was checked locally with **34 passing backend tests**, including real PostgreSQL concurrency, Flyway adoption, rollback, ledger immutability, API ownership, refresh rotation, fraud, outbox/DLT service behavior, and demo seeding. The React component test and production build also passed. Broker calls in the local event-service tests are controlled test doubles: a live Kafka/Redis stack and Docker image build still require environment-level verification.
 
-```powershell
-.\mvnw.cmd -Pcoverage-gate verify
-```
+Coverage reports reflect the modules exercised by the selected tests; unexecuted startup and live-broker wiring must not be treated as verified. Historical Java/JaCoCo measurements no longer describe this backend.
 
-That command fails below 85%; the number is a target, not a claim.
+## Benchmarks and scope
 
-## Benchmarks
+The existing k6 scenarios remain in [benchmarks](benchmarks/README.md): normal, duplicate, contention, and insufficient. See that guide for run instructions and result reporting.
 
-Install k6, start the stack, and run:
+Version 1 remains limited to INR transfers between platform accounts. External payment rails, cards, FX, KYC, email/SMS, and manual fraud review remain outside scope.
 
-```powershell
-$env:SCENARIO='normal'
-$env:VUS='50'
-$env:DURATION='30s'
-k6 run benchmarks/k6/transfers.js
-```
-
-Available scenarios are `normal`, `duplicate`, `contention`, and `insufficient`. See `benchmarks/README.md` for the controlled async-versus-sync comparison and failure-injection procedure. Each run writes `benchmarks/results/summary.json` and `benchmarks/results/report.md`.
-
-## Documentation
-
-- [`docs/FILE_GUIDE.md`](docs/FILE_GUIDE.md) explains every maintained file and the end-to-end flows.
-- [`benchmarks/README.md`](benchmarks/README.md) explains load scenarios and honest result reporting.
-
-## Scope
-
-Version 1 is intentionally limited to INR transfers between accounts in this platform. External bank rails, cards, currency conversion, email/SMS, KYC, held funds, and manual fraud review are outside scope. The modular package boundaries and event envelope make later service extraction possible without pretending that a distributed deployment is already necessary.
+See [FILE_GUIDE](docs/FILE_GUIDE.md) and [MIGRATION](docs/MIGRATION.md) for details.

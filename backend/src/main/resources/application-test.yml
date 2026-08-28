@@ -1,6 +1,0 @@
-app:
-  demo-data: false
-  jwt.secret: integration-test-secret-at-least-32-characters
-spring:
-  jpa.hibernate.ddl-auto: validate
-

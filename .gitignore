@@ -3,6 +3,9 @@
 .vscode/
 *.iml
 backend/target/
+backend/node_modules/
+backend/coverage/
+backend/.test-postgres/
 frontend/node_modules/
 frontend/dist/
 frontend/playwright-report/
